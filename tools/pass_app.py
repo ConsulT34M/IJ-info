@@ -77,7 +77,7 @@ def show_message(payload: dict) -> None:
     print(
         box(
             [
-                "[인증정보평가] 본인확인 인증번호",
+                "[IJ Info] 본인확인 인증번호",
                 "",
                 f"        {spaced}",
                 "",
