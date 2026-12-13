@@ -34,6 +34,7 @@ from app.common.decision import (
     require_id_document,
 )
 from app.common.face import get_face_matcher
+from app.common.images import delete_image
 from app.api.auth import require_client_auth
 from app.common import carrier
 from app.common.audit import log_phone_event
@@ -333,19 +334,19 @@ def submit_face(verification_id):
     )
     db.session.add(check)
 
-    comparison = get_face_matcher().compare_faces(
-        id_card_image,
-        upload.data,
-        hint=upload.hint,
-        threshold=current_app.config["FACE_SIMILARITY_THRESHOLD"],
-    )
+    try:
+        comparison = get_face_matcher().compare_faces(
+            id_card_image,
+            upload.data,
+            hint=upload.hint,
+            threshold=current_app.config["FACE_SIMILARITY_THRESHOLD"],
+        )
+    finally:
+        delete_image(check)
     check.face_count = comparison.face_count
     check.similarity = comparison.similarity
     check.matched = comparison.matched
 
-    storage.delete(check.s3_key)  # 판정 즉시 삭제
-    check.s3_key = None
-    check.deleted_at = now_utc()
     db.session.commit()
 
     if comparison.face_count != 1:

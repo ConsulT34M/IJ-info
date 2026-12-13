@@ -1,0 +1,25 @@
+[Unit]
+Description=IJ-INFO Flask application
+Wants=network-online.target
+After=network-online.target cloud-config.service
+
+[Service]
+Type=simple
+User=ij-info
+Group=ij-info
+WorkingDirectory=/opt/ij-info
+RuntimeDirectory=ij-info
+RuntimeDirectoryMode=0700
+UMask=0077
+EnvironmentFile=/etc/ij-info/runtime.env
+ExecStart=/bin/bash /opt/ij-info/bootstrap.sh
+Restart=on-failure
+RestartSec=20
+TimeoutStopSec=45
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

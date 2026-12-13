@@ -110,6 +110,8 @@ def app(dev_secrets, carrier_cert, tmp_path, monkeypatch):
         {
             "TESTING": True,
             "SQLALCHEMY_DATABASE_URI": url or "sqlite://",
+            "SESSION_TYPE": "cachelib",
+            "STORAGE_BACKEND": "local",
             "UPLOAD_DIR": tmp_path / "uploads",
             "PUBLIC_BASE_URL": "http://127.0.0.1:8000",
             "CARRIER_CA_BUNDLE": str(carrier_cert["cert"]),

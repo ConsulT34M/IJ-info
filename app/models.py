@@ -1,4 +1,4 @@
-"""A사 PostgreSQL 데이터 모델 (13개 테이블).
+"""A사 PostgreSQL 데이터 모델.
 
 - 시각은 naive UTC로 저장한다(D23). 화면·웹훅에서 KST로 바꾼다.
 - 주민번호·TOTP 시크릿·대조 토큰·수신함 인증번호는 암호문(bytea)으로만 넣는다.
@@ -25,6 +25,14 @@ class Base(DeclarativeBase):
 
 
 db = SQLAlchemy(model_class=Base)
+
+# Flask-Session이 사용하는 공유 테이블. 앱 기동 시 DDL을 실행하지 않는다.
+web_sessions = db.Table(
+    "web_sessions",
+    sa.Column("session_id", sa.String(255), primary_key=True),
+    sa.Column("data", sa.LargeBinary, nullable=False),
+    sa.Column("expiry", sa.DateTime, nullable=False, index=True),
+)
 
 # --- 코드 목록 (CHECK 제약으로 DB에도 박는다) ---
 

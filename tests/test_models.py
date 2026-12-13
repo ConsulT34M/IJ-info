@@ -68,8 +68,8 @@ def test_thirteen_tables_exist(app):
 
 
 def test_no_table_sneaks_in_outside_the_spec(app):
-    """11장 13개 + 홈페이지 2개가 전부여야 한다. 모르는 표가 생기면 알아차린다."""
-    assert set(db.metadata.tables) == EXPECTED_TABLES | SITE_TABLES
+    """기본 13개, 홈페이지 2개, 공유 세션 테이블만 허용한다."""
+    assert set(db.metadata.tables) == EXPECTED_TABLES | SITE_TABLES | {"web_sessions"}
 
 
 def test_reason_code_list_matches_chapter_ten():

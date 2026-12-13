@@ -37,6 +37,11 @@ services:
         condition: service_healthy
     environment:
       EKYC_ENV: ${EKYC_ENV:-dev}
+      SESSION_TYPE: ${SESSION_TYPE:-cachelib}
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+      AWS_REGION: ${AWS_REGION:-ap-northeast-2}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_KMS_KEY_ARN: ${S3_KMS_KEY_ARN:-}
       # Apache가 덮어쓴 X-Real-IP만 믿는다
       TRUST_PROXY: "true"
       PUBLIC_BASE_URL: ${STACK_PUBLIC_BASE_URL:-https://localhost:9443}

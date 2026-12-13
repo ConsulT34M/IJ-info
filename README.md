@@ -27,7 +27,7 @@
 > - **실제 개인정보를 입력하지 않는다.** 가상 인물 10명([samples/people.json](samples/people.json))만 쓴다.
 >   성명은 Faker ko_KR, 주민번호는 **체크섬만 맞춘 가상 값**, 휴대폰번호는 가짜 번호다.
 > - 샘플 이미지도 전부 **합성 이미지**다. 실제 사람의 사진이 아니다.
-> - 실제 AWS·실제 통신사·실제 진위확인을 호출하지 않는다(인터페이스만 두고 로컬 구현으로 대체).
+> - 로컬 기본 설정은 AWS를 호출하지 않는다. 통신사와 진위확인은 모의 구현을 사용한다.
 > - 격리된 환경에서만 띄운다. 모든 서버는 `127.0.0.1`에만 바인딩한다.
 
 ---
@@ -305,6 +305,27 @@ $env:EKYC_API_KEY = "..."; $env:EKYC_HMAC_SECRET = "..."
 | 파일 저장이 느리고 `pytest`가 오래 걸린다 | 저장소가 `/mnt/c/...`에 있다. WSL 홈(`~/`)으로 옮긴다 |
 
 ---
+
+## AWS에서 세션과 인증 이미지 공유하기
+
+Ubuntu EC2용 AMI를 만들 때는 [IJ-INFO와 Carrier 네이티브 설치 안내](deploy/README.md)를 먼저 확인한다. Docker 실행 방법은 기존과 같다.
+
+로컬과 Docker는 기본값인 `SESSION_TYPE=cachelib`, `STORAGE_BACKEND=local`을 유지한다.
+AWS에서는 앱 서버가 바뀌어도 인증을 이어 갈 수 있도록 다음 설정을 모든 서버에 동일하게 넣는다.
+
+| 설정 | AWS에서 사용하는 값 |
+| --- | --- |
+| `SESSION_TYPE=sqlalchemy` | 앱과 같은 RDS PostgreSQL의 `web_sessions` 테이블. 기본 만료 시간은 30분이다. |
+| `STORAGE_BACKEND=s3` | `S3_BUCKET`의 `auth-images/`에 임시 저장한다. 리전은 `AWS_REGION`, 암호화 키는 `S3_KMS_KEY_ARN`으로 지정한다. |
+
+### 배포할 때만 진행할 작업
+
+1. `requirements.txt`를 설치하고 Terraform 출력 `ij_storage_env`를 앱 환경에 넣는다. S3 호출은 EC2 역할을 사용한다.
+2. `EKYC_ENV=production`으로 설정하고 `EKYC_SECRET_EKYC_DB`에 RDS의 `ekyc` DB에 연결할 앱 계정의 TLS 접속 문자열(`postgresql+psycopg`)을 주입한다. Flask 서명 키 등 기존 앱 시크릿도 모든 서버에서 같아야 한다.
+3. 기존 인증 건이 끝난 뒤 전환한다. 로컬 세션과 파일은 자동 이관되지 않는다. 대상 DB를 확인하고 앱 기동 전에 `flask --app app db upgrade`를 한 번 실행한다.
+4. 한 곳에서 `flask --app app session_cleanup`(만료 세션), `flask --app app expire`(만료 인증), `flask --app app purge`(종결 건의 잔여 이미지와 기한이 지난 CI)를 정기 실행하도록 설정한다.
+
+셀피는 대조 직후, 신분증은 인증 종결 시 삭제한다. 중단된 요청 등으로 남은 객체에는 S3의 1일 만료 규칙이 적용된다. [S3의 만료 시각 계산 방식](https://docs.aws.amazon.com/AmazonS3/latest/userguide/intro-lifecycle-rules.html)상 정확히 24시간 뒤 삭제를 보장하지 않는다.
 
 ## 운영 형태로 띄우기 (Apache → Gunicorn → Flask)
 

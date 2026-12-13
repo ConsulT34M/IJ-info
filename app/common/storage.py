@@ -1,6 +1,6 @@
 """이미지 저장소. 로컬 구현과 S3 구현을 바꿔 끼울 수 있게 인터페이스로 둔다.
 
-- 업로드 파일은 웹 루트 밖(instance/uploads)에 UUID 파일명으로 저장한다(W-04).
+- 로컬과 S3 모두 DB에는 UUID 파일명만 저장한다. 버킷 경로는 저장소에서 붙인다.
 - 키에는 경로 구분자를 넣지 않고, 형식을 검사해 경로 조작을 막는다.
 """
 
@@ -9,8 +9,10 @@ from __future__ import annotations
 import re
 import uuid
 from abc import ABC, abstractmethod
+from contextlib import closing, contextmanager
 from pathlib import Path
 
+from botocore.exceptions import BotoCoreError, ClientError
 from flask import current_app
 
 KEY_PATTERN = re.compile(r"^[0-9a-f]{32}\.(jpg|jpeg|png)$")
@@ -44,14 +46,14 @@ class Storage(ABC):
         """UUID 파일명. 원본 파일명은 쓰지 않는다."""
         ext = extension.lower().lstrip(".")
         key = f"{uuid.uuid4().hex}.{ext}"
-        if not KEY_PATTERN.match(key):
+        if not KEY_PATTERN.fullmatch(key):
             raise StorageError(f"허용되지 않은 확장자다: {extension}")
         return key
 
     @staticmethod
     def check_key(key: str) -> str:
         """경로 조작을 막기 위해 키 형식을 검사한다."""
-        if not isinstance(key, str) or not KEY_PATTERN.match(key):
+        if not isinstance(key, str) or not KEY_PATTERN.fullmatch(key):
             raise StorageError("저장소 키 형식이 올바르지 않다")
         return key
 
@@ -90,35 +92,90 @@ class LocalStorage(Storage):
         return self._path(key).exists()
 
 
+@contextmanager
+def _s3_errors():
+    """호출부에는 객체 경로와 AWS 응답을 포함하지 않는 오류만 전달한다."""
+    try:
+        yield
+    except (ClientError, BotoCoreError, OSError) as exc:
+        raise StorageError("인증 이미지 저장소 요청에 실패했습니다.") from exc
+
+
 class S3Storage(Storage):
-    """AWS 배포용 자리(이번 범위에서는 호출하지 않는다)."""
+    """인증 이미지 전용 비공개 버킷. 인증 종결 시 앱에서 직접 삭제한다."""
 
-    def __init__(self, bucket: str, prefix: str = ""):
+    def __init__(self, bucket: str, kms_key_arn: str, region: str, *, client=None):
+        if not bucket or not kms_key_arn or not region:
+            raise ValueError("S3 저장에는 S3_BUCKET, S3_KMS_KEY_ARN, AWS_REGION이 필요합니다.")
         self.bucket = bucket
-        self.prefix = prefix
+        self.kms_key_arn = kms_key_arn
+        self.region = region
+        self._client = client
 
-    def _not_yet(self):
-        raise NotImplementedError("S3Storage는 AWS 배포 단계에서 구현한다")
+    @property
+    def client(self):
+        if self._client is None:
+            import boto3
+
+            self._client = boto3.client("s3", region_name=self.region)
+        return self._client
+
+    def _object_key(self, key: str) -> str:
+        return "auth-images/" + self.check_key(key)
 
     def save(self, data: bytes, extension: str) -> str:
-        self._not_yet()
+        key = self.new_key(extension)
+        with _s3_errors():
+            self.client.put_object(
+                Bucket=self.bucket,
+                Key=self._object_key(key),
+                Body=data,
+                ContentType="image/png" if key.endswith(".png") else "image/jpeg",
+                CacheControl="no-store",
+                ServerSideEncryption="aws:kms",
+                SSEKMSKeyId=self.kms_key_arn,
+                BucketKeyEnabled=True,
+            )
+        return key
 
     def load(self, key: str) -> bytes:
-        self._not_yet()
+        path = self._object_key(key)
+        with _s3_errors():
+            response = self.client.get_object(Bucket=self.bucket, Key=path)
+            with closing(response["Body"]) as body:
+                return body.read()
 
     def delete(self, key: str) -> bool:
-        self._not_yet()
+        if not self.exists(key):
+            return False
+        with _s3_errors():
+            self.client.delete_object(Bucket=self.bucket, Key=self._object_key(key))
+        return True
 
     def exists(self, key: str) -> bool:
-        self._not_yet()
+        path = self._object_key(key)
+        with _s3_errors():
+            try:
+                self.client.head_object(Bucket=self.bucket, Key=path)
+            except ClientError as exc:
+                if exc.response["Error"]["Code"] in {"404", "NoSuchKey", "NotFound"}:
+                    return False
+                raise
+        return True
 
 
 def build_storage(config) -> Storage:
     """설정에 맞는 저장소를 만든다."""
     backend = str(config.get("STORAGE_BACKEND", "local")).lower()
     if backend == "s3":
-        return S3Storage(config["S3_BUCKET"], config.get("S3_PREFIX", ""))
-    return LocalStorage(config["UPLOAD_DIR"])
+        return S3Storage(
+            config.get("S3_BUCKET", ""),
+            config.get("S3_KMS_KEY_ARN", ""),
+            config.get("AWS_REGION", "ap-northeast-2"),
+        )
+    if backend == "local":
+        return LocalStorage(config["UPLOAD_DIR"])
+    raise ValueError("STORAGE_BACKEND는 local 또는 s3여야 합니다.")
 
 
 def get_storage() -> Storage:

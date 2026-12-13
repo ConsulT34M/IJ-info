@@ -20,6 +20,7 @@ from werkzeug.exceptions import HTTPException
 
 from app.common import secrets as secret_store
 from app.admin.auth import login_manager
+from app.common.db_session import DatabaseSessionInterface
 from app.common.face import build_face_matcher
 from app.common.log_mask import install_masking_filter
 from app.common.storage import build_storage
@@ -49,13 +50,21 @@ def create_app(
 
     db.init_app(app)
     migrate.init_app(app, db)
-    server_session.init_app(app)
+    if app.config["SESSION_TYPE"] == "sqlalchemy":
+        app.session_interface = DatabaseSessionInterface(
+            app,
+            key_prefix=app.config["SESSION_KEY_PREFIX"],
+            permanent=app.config["SESSION_PERMANENT"],
+        )
+    else:
+        server_session.init_app(app)
     csrf.init_app(app)
     login_manager.init_app(app)
     # 화면·다운로드의 모든 시각은 KST(+09:00)로 표시한다(D73)
     app.jinja_env.filters["kst"] = kst_display
 
-    os.makedirs(app.config["UPLOAD_DIR"], mode=0o700, exist_ok=True)
+    if app.config["STORAGE_BACKEND"] == "local":
+        os.makedirs(app.config["UPLOAD_DIR"], mode=0o700, exist_ok=True)
     app.extensions["storage"] = build_storage(app.config)
     app.extensions["face_matcher"] = build_face_matcher(app.config)
 

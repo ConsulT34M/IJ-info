@@ -78,16 +78,13 @@ def test_missing_key_raises(tmp_path):
         storage.load(Storage.new_key("png"))
 
 
-def test_s3_storage_is_interface_only():
-    storage = S3Storage("bucket")
-    for call in [
-        lambda: storage.save(b"x", "png"),
-        lambda: storage.load("a" * 32 + ".png"),
-        lambda: storage.delete("a" * 32 + ".png"),
-        lambda: storage.exists("a" * 32 + ".png"),
-    ]:
-        with pytest.raises(NotImplementedError):
-            call()
+def test_missing_s3_config_does_not_fall_back_to_local():
+    with pytest.raises(ValueError, match="S3_BUCKET"):
+        build_storage({"STORAGE_BACKEND": "s3"})
+    with pytest.raises(ValueError, match="S3_KMS_KEY_ARN"):
+        build_storage({"STORAGE_BACKEND": "s3", "S3_BUCKET": "test-bucket"})
+    with pytest.raises(ValueError, match="STORAGE_BACKEND"):
+        build_storage({"STORAGE_BACKEND": "typo"})
 
 
 def test_app_uses_local_storage_and_fake_matcher(app):
@@ -99,7 +96,7 @@ def test_app_uses_local_storage_and_fake_matcher(app):
 def test_backend_selection(tmp_path):
     local = {"STORAGE_BACKEND": "local", "UPLOAD_DIR": tmp_path}
     assert isinstance(build_storage(local), LocalStorage)
-    s3 = {"STORAGE_BACKEND": "s3", "S3_BUCKET": "b", "UPLOAD_DIR": tmp_path}
+    s3 = {"STORAGE_BACKEND": "s3", "S3_BUCKET": "test-bucket", "S3_KMS_KEY_ARN": "test-key"}
     assert isinstance(build_storage(s3), S3Storage)
     assert isinstance(build_face_matcher({"FACE_MATCHER": "fake"}), FakeFaceMatcher)
     assert isinstance(build_face_matcher({"FACE_MATCHER": "rekognition"}), RekognitionFaceMatcher)
@@ -240,33 +237,35 @@ def test_rekognition_ignores_the_filename_hint():
 
 # ---------------------------------------------------------------- Local(OpenCV)
 
-cv2 = pytest.importorskip("cv2", reason="LocalFaceMatcher는 opencv-python-headless가 필요하다")
+@pytest.fixture
+def local_matcher():
+    pytest.importorskip("cv2", reason="LocalFaceMatcher는 opencv-python-headless가 필요하다")
+    return LocalFaceMatcher()
 
 
-def test_local_matcher_finds_no_face_in_a_non_image():
-    assert LocalFaceMatcher().detect_face_count(b"definitely not an image") == 0
-    assert LocalFaceMatcher().detect_face_count(b"") == 0
+def test_local_matcher_finds_no_face_in_a_non_image(local_matcher):
+    assert local_matcher.detect_face_count(b"definitely not an image") == 0
+    assert local_matcher.detect_face_count(b"") == 0
 
 
-def test_local_matcher_finds_no_face_in_the_synthetic_samples():
+def test_local_matcher_finds_no_face_in_the_synthetic_samples(local_matcher):
     """저장소 샘플은 합성 단색 이미지라 얼굴이 없다.
 
     그래서 FACE_MATCHER=local 로 두면 샘플만으로는 전 건이 E04가 된다.
     local 모드를 쓰려면 **실제 얼굴 사진**이 필요하다(D93).
     """
-    assert LocalFaceMatcher().detect_face_count(sample_png()) == 0
+    assert local_matcher.detect_face_count(sample_png()) == 0
 
 
-def test_local_matcher_ignores_the_filename_hint():
-    matcher = LocalFaceMatcher()
+def test_local_matcher_ignores_the_filename_hint(local_matcher):
     data = sample_png()
-    assert matcher.detect_face_count(data, hint="selfie.png") == matcher.detect_face_count(
+    assert local_matcher.detect_face_count(data, hint="selfie.png") == local_matcher.detect_face_count(
         data, hint="noface.png"
     )
 
 
-def test_local_matcher_reports_no_match_when_there_is_no_face():
-    result = LocalFaceMatcher().compare_faces(sample_png(), sample_png(), threshold=90)
+def test_local_matcher_reports_no_match_when_there_is_no_face(local_matcher):
+    result = local_matcher.compare_faces(sample_png(), sample_png(), threshold=90)
     assert result.face_count == 0 and result.similarity is None and result.matched is False
 
 

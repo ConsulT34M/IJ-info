@@ -71,7 +71,7 @@ class Config:
     # 자료실 공개 문서가 있는 폴더. 다운로드는 이 안으로만 떨어져야 한다(W-05).
     LIBRARY_DIR = "samples/library"
 
-    STORAGE_BACKEND = "local"                     # local | s3(AWS 배포 단계)
+    STORAGE_BACKEND = "local"
     # fake  : 파일명 힌트로 판정(시연·테스트 전용). 강아지 사진도 통과한다
     # local : OpenCV로 실제 얼굴 검출. 실제 얼굴 사진이 필요하다(D93)
     # rekognition : AWS Rekognition CompareFaces (배포 후)
@@ -108,7 +108,7 @@ class Config:
     SESSION_COOKIE_NAME = "ekyc_session"
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
-    SESSION_TYPE = "cachelib"  # 서버 사이드 세션. 쿠키에는 세션 ID만 담긴다
+    SESSION_TYPE = "cachelib"  # 로컬은 파일, AWS는 sqlalchemy로 설정한다.
     SESSION_PERMANENT = True
     PERMANENT_SESSION_LIFETIME = ADMIN_SESSION_TIMEOUT
     SESSION_KEY_PREFIX = "ekyc:"
@@ -146,8 +146,10 @@ def init_app_config(app, overrides: dict | None = None) -> None:
         PUBLIC_BASE_URL=os.environ.get("PUBLIC_BASE_URL", "http://127.0.0.1:8000"),
         CARRIER_BASE_URL=os.environ.get("CARRIER_BASE_URL", "https://localhost:8443"),
         CARRIER_CA_BUNDLE=os.environ.get("CARRIER_CA_BUNDLE", "carrier/certs/carrier.crt"),
-        # 배포 단계에서 .env 로 갈아 끼운다. 기본값은 위 Config 클래스에 있다.
-        STORAGE_BACKEND=os.environ.get("STORAGE_BACKEND", Config.STORAGE_BACKEND),
+        SESSION_TYPE=os.environ.get("SESSION_TYPE", Config.SESSION_TYPE).strip().lower(),
+        STORAGE_BACKEND=os.environ.get("STORAGE_BACKEND", Config.STORAGE_BACKEND).strip().lower(),
+        S3_BUCKET=os.environ.get("S3_BUCKET", "").strip(),
+        S3_KMS_KEY_ARN=os.environ.get("S3_KMS_KEY_ARN", "").strip(),
         FACE_MATCHER=os.environ.get("FACE_MATCHER", Config.FACE_MATCHER),
         FACE_LOCAL_THRESHOLD=env_int("FACE_LOCAL_THRESHOLD", Config.FACE_LOCAL_THRESHOLD),
         AWS_REGION=os.environ.get("AWS_REGION", Config.AWS_REGION),
@@ -162,14 +164,17 @@ def init_app_config(app, overrides: dict | None = None) -> None:
 
     app.config["SECRET_KEY"] = secret_store.get_secret("ekyc/flask-secret")
     app.config["SQLALCHEMY_DATABASE_URI"] = secret_store.get_secret("ekyc/db")
-    app.config["SESSION_CACHELIB"] = FileSystemCache(
-        cache_dir=str(Path(app.instance_path) / "sessions"),
-        threshold=1000,
-        mode=0o600,
-    )
-
     if overrides:
         app.config.update(overrides)
+
+    if app.config["SESSION_TYPE"] == "cachelib":
+        app.config["SESSION_CACHELIB"] = FileSystemCache(
+            cache_dir=str(Path(app.instance_path) / "sessions"),
+            threshold=1000,
+            mode=0o600,
+        )
+    elif app.config["SESSION_TYPE"] != "sqlalchemy":
+        raise ValueError("SESSION_TYPE은 cachelib 또는 sqlalchemy여야 합니다.")
 
 
 def enabled_vuln_flags(app) -> list[str]:

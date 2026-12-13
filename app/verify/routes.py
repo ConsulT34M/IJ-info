@@ -24,6 +24,7 @@ from app.common.ci import ci_matches, ci_mock
 from app.common.crypto import aad, encrypt_str
 from app.common.decision import bump_face_attempts, require_id_document
 from app.common.face import get_face_matcher
+from app.common.images import delete_image
 from app.common.client_ip import client_ip
 from app.common.crypto import sha256_hex
 from app.common.log_mask import mask_name, mask_phone, unmasked_logger
@@ -547,19 +548,19 @@ def face_submit():
     check = FaceCheck(verification_id=verification.id, s3_key=storage.save(upload.data, upload.extension))
     db.session.add(check)
 
-    comparison = get_face_matcher().compare_faces(
-        id_card_image,
-        upload.data,
-        hint=upload.hint,
-        threshold=current_app.config["FACE_SIMILARITY_THRESHOLD"],
-    )
+    try:
+        comparison = get_face_matcher().compare_faces(
+            id_card_image,
+            upload.data,
+            hint=upload.hint,
+            threshold=current_app.config["FACE_SIMILARITY_THRESHOLD"],
+        )
+    finally:
+        delete_image(check)
     check.face_count = comparison.face_count
     check.similarity = comparison.similarity
     check.matched = comparison.matched
 
-    storage.delete(check.s3_key)  # 판정 즉시 삭제
-    check.s3_key = None
-    check.deleted_at = now_utc()
     db.session.commit()
 
     if comparison.face_count != 1:
