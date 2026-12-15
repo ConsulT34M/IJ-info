@@ -50,6 +50,9 @@ SESSION_PHONE_MASK = "test_inbox_phone_mask"
 @bp.before_request
 def _only_allowed_ips():
     """허용 IP가 아니면 화면 자체를 열지 않는다."""
+    if request.endpoint == "test_inbox.widget" and current_app.config["TEST_INBOX_WIDGET_FORCE"]:
+        # 시연용 강제 위젯은 IP 대신 서명된 미리보기 토큰이 접근을 통제한다.
+        return
     if not ip_allowed(client_ip(), current_app.config["TEST_INBOX_ALLOWED_IPS"]):
         current_app.logger.warning("테스트 수신함 접근 거부: ip=%s", client_ip())
         abort(403)
@@ -67,7 +70,7 @@ def inbox_page():
 @bp.get("/widget")
 def widget():
     """로컬 시연용 휴대폰 알림. 간편 미리보기 또는 등록된 기기 세션을 쓴다."""
-    if current_app.config["EKYC_ENV"] == "production":
+    if current_app.config["EKYC_ENV"] == "production" and not current_app.config["TEST_INBOX_WIDGET_FORCE"]:
         abort(404)
 
     preview = request.args.get("preview")

@@ -15,13 +15,13 @@ def _serializer() -> URLSafeTimedSerializer:
 
 
 def issue_preview_token(verification_id, issue_no: int) -> str | None:
-    if current_app.config["EKYC_ENV"] == "production":
+    if current_app.config["EKYC_ENV"] == "production" and not current_app.config["TEST_INBOX_WIDGET_FORCE"]:
         return None
     return _serializer().dumps({"verification_id": str(verification_id), "issue_no": issue_no})
 
 
 def read_preview_token(token: str) -> tuple[str, int] | None:
-    if current_app.config["EKYC_ENV"] == "production":
+    if current_app.config["EKYC_ENV"] == "production" and not current_app.config["TEST_INBOX_WIDGET_FORCE"]:
         return None
     try:
         data = _serializer().loads(token, max_age=180)

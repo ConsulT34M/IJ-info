@@ -45,6 +45,39 @@ def test_production_turns_on_secure_cookie(dev_secrets, tmp_path, monkeypatch):
         assert "Strict-Transport-Security" in http.get("/healthz").headers
 
 
+def test_widget_force_opens_widget_in_production(dev_secrets, tmp_path, monkeypatch):
+    from uuid import uuid4
+
+    from app import create_app
+    from app.test_inbox.preview import issue_preview_token
+
+    monkeypatch.setenv("EKYC_ENV", "production")
+    locked = create_app(
+        {"TESTING": True, "SQLALCHEMY_DATABASE_URI": "sqlite://"},
+        instance_path=str(tmp_path / "prod-locked"),
+    )
+    with locked.test_client() as http:
+        assert http.get("/test-inbox/widget").status_code == 404
+    with locked.app_context():
+        assert issue_preview_token(uuid4(), 1) is None
+
+    monkeypatch.setenv("TEST_INBOX_WIDGET_FORCE", "true")
+    forced = create_app(
+        {"TESTING": True, "SQLALCHEMY_DATABASE_URI": "sqlite://"},
+        instance_path=str(tmp_path / "prod-forced"),
+    )
+    with forced.test_client() as http:
+        # 위젯만 허용 IP 밖에서도 열리고, 인증번호는 서명된 미리보기 토큰이 있어야 보인다.
+        outside = {"REMOTE_ADDR": "203.0.113.5"}
+        response = http.get("/test-inbox/widget", environ_overrides=outside)
+        assert response.status_code == 200
+        assert "frame-ancestors" in response.headers["Content-Security-Policy"]
+        assert "X-Frame-Options" not in response.headers
+        assert http.get("/test-inbox/", environ_overrides=outside).status_code == 403
+    with forced.app_context():
+        assert issue_preview_token(uuid4(), 1) is not None
+
+
 def test_csrf_protection_is_on(app):
     assert app.config["WTF_CSRF_ENABLED"] is True
 

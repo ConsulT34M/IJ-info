@@ -139,6 +139,9 @@ def init_app_config(app, overrides: dict | None = None) -> None:
         EKYC_ENV=env_name,
         TRUST_PROXY=env_bool("TRUST_PROXY", False),
         TEST_INBOX_ALLOWED_IPS=env_list("TEST_INBOX_ALLOWED_IPS", ["127.0.0.1", "::1"]),
+        # 시연용: production에서도 수신함 위젯과 미리보기 토큰을 켠다(기본 꺼짐).
+        # 켜면 위젯 화면은 허용 IP 대신 서명된 미리보기 토큰(180초)으로 접근을 통제한다.
+        TEST_INBOX_WIDGET_FORCE=env_bool("TEST_INBOX_WIDGET_FORCE", False),
         # 로컬 시연용 수신함 위젯을 iframe으로 띄울 수 있는 위탁사 화면의 출처(dev 전용)
         TEST_INBOX_FRAME_ANCESTORS=env_list(
             "TEST_INBOX_FRAME_ANCESTORS", ["http://localhost:3000", "http://127.0.0.1:3000"]

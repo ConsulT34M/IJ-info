@@ -106,7 +106,7 @@ def _register_security_headers(app: Flask) -> None:
     @app.after_request
     def _headers(response):
         local_widget = (
-            app.config["EKYC_ENV"] != "production"
+            (app.config["EKYC_ENV"] != "production" or app.config["TEST_INBOX_WIDGET_FORCE"])
             and (
                 request.endpoint == "test_inbox.widget"
                 or (request.endpoint == "test_inbox.register_device" and request.args.get("widget") == "1")
