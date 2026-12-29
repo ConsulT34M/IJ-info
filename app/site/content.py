@@ -7,16 +7,16 @@ DB 테이블을 늘리지 않으려고 공지·연혁·FAQ는 이 모듈에 둔�
 from __future__ import annotations
 
 COMPANY = {
-    "name": "주식회사 인증정보평가",
-    "short_name": "인증정보평가",
+    "name": "주식회사 IJ Info",
+    "short_name": "IJ Info",
     "name_en": "IJ-info Co., Ltd.",
     "tagline": "비대면 본인확인, 끊김 없이 안전하게",
     "founded": "2019년 3월",
     "ceo": "김길동",
-    "address": "서울특별시 강남구 테헤란로 418, 9층",
-    "address_zip": "06192",
+    "address": "서울특별시 노원구 중계로 215, 4층",
+    "address_zip": "01745",
     "biz_no": "214-81-01233",
-    "privacy_officer": "김길동 (정보보호최고책임자 겸임)",
+    "privacy_officer": "유건우 이사 (정보보호최고책임자(CISO) 겸임)",
     "tel": "02-6200-7700",
     "fax": "02-6200-7709",
     "support_tel": "1600-7700",
@@ -88,7 +88,7 @@ SERVICES = [
 ]
 
 HISTORY = [
-    ("2019.03", "주식회사 인증정보평가 설립"),
+    ("2019.03", "주식회사 IJ Info 설립"),
     ("2019.11", "휴대폰 본인확인 대행 서비스 개시"),
     ("2021.05", "신분증 진위확인 중계 서비스 개시"),
     ("2022.09", "얼굴인증(eKYC) 서비스 개시"),
